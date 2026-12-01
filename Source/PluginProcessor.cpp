@@ -1,0 +1,257 @@
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+namespace giovane6
+{
+namespace
+{
+using APVTS = juce::AudioProcessorValueTreeState;
+const char* sliderIds[] = { "arprate", "lforate", "lfodelay", "dcolfo", "pwm", "sub", "noise", "hpf", "cutoff", "res", "envamt", "vcflfo", "kybd",
+                            "vcalevel", "attack", "decay", "sustain", "release", "chnoise", "benddco", "bendvcf", "volume", "velvcf", "velvca", "analog", "wheel" };
+const char* boolIds[] = { "arpon", "hold", "arpsync", "pulse", "saw", "envinv", "vcagate" };
+const char* choiceIds[] = { "arpmode", "arprange", "arpdiv", "lfomode", "pwmmode", "range", "chorus", "octave", "voices" };
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
+{
+    using namespace juce;
+    AudioProcessorValueTreeState::ParameterLayout l;
+    // cursori da 0 a 10 come sul pannello di una volta
+    auto ten = AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (v * 10.f, 1); })
+                                              .withValueFromStringFunction ([] (const String& t) { return t.getFloatValue() / 10.f; });
+    const Params d;
+    auto F = [&] (const char* id, const char* name, float def) { l.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.f, 1.f), def, ten)); };
+    auto B = [&] (const char* id, const char* name, bool def) { l.add (std::make_unique<AudioParameterBool> (ParameterID { id, 1 }, name, def)); };
+    auto C = [&] (const char* id, const char* name, StringArray items, int def) { l.add (std::make_unique<AudioParameterChoice> (ParameterID { id, 1 }, name, items, def)); };
+    B ("arpon", "Arpeggio", false); B ("hold", "Hold", false); B ("arpsync", "Arpeggio sync", false);
+    C ("arpmode", "Arpeggio mode", { "UP", "U&D", "DOWN" }, 0);
+    C ("arprange", "Arpeggio range", { "1 OTT", "2 OTT", "3 OTT" }, 0);
+    C ("arpdiv", "Arpeggio division", { "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32", "1/32T", "1/64" }, 3);
+    F ("arprate", "Arpeggio rate", d.arpRate);
+    F ("lforate", "LFO rate", d.lfoRate); F ("lfodelay", "LFO delay", d.lfoDelay);
+    C ("lfomode", "LFO trigger", { "AUTO", "MANUALE" }, 0);
+    F ("dcolfo", "DCO LFO", d.dcoLfo); F ("pwm", "PWM", d.pwm);
+    C ("pwmmode", "PWM mode", { "PWM LFO", "PWM MAN", "PWM ENV" }, 0);
+    C ("range", "Range", { "16'", "8'", "4'" }, 1);
+    B ("pulse", "Pulse", d.pulse); B ("saw", "Saw", d.saw);
+    F ("sub", "Sub", d.sub); F ("noise", "Noise", d.noise);
+    F ("hpf", "HPF", d.hpf);
+    F ("cutoff", "VCF freq", d.cutoff); F ("res", "VCF res", d.res); F ("envamt", "VCF env", d.envAmt); F ("vcflfo", "VCF LFO", d.vcfLfo); F ("kybd", "VCF kybd", d.kybd);
+    B ("envinv", "VCF env invert", false);
+    B ("vcagate", "VCA gate", false); F ("vcalevel", "VCA level", d.vcaLevel);
+    F ("attack", "Attack", d.attack); F ("decay", "Decay", d.decay); F ("sustain", "Sustain", d.sustain); F ("release", "Release", d.release);
+    C ("chorus", "Chorus", { "OFF", "I", "II", "I+II" }, 1);
+    F ("chnoise", "Chorus noise", d.chorusNoise);
+    F ("benddco", "Bend DCO", d.bendDco); F ("bendvcf", "Bend VCF", d.bendVcf);
+    C ("octave", "Octave", { "DOWN", "NORMAL", "UP" }, 1);
+    F ("volume", "Volume", d.volume);
+    F ("velvcf", "Velocity VCF", d.velVcf); F ("velvca", "Velocity VCA", d.velVca);
+    F ("analog", "Analog", d.analog); F ("wheel", "Mod wheel", d.modWheelDepth);
+    C ("voices", "Voices", { "6", "12" }, 0);
+    return l;
+}
+
+namespace
+{
+void set (APVTS& s, const juce::String& id, float plain)
+{
+    if (auto* p = s.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (plain));
+}
+void clear (APVTS& s)
+{
+    for (auto* p : s.processor.getParameters())
+        if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (p)) r->setValueNotifyingHost (r->getDefaultValue());
+}
+}
+
+std::vector<Preset> factoryPresets()
+{
+    std::vector<Preset> v;
+    auto add = [&] (const char* name, std::initializer_list<std::pair<const char*, float>> list)
+    {
+        std::vector<std::pair<const char*, float>> copy (list);
+        v.push_back ({ name, [copy] (APVTS& s) { clear (s); for (auto& [id, val] : copy) set (s, id, val); } });
+    };
+    add ("INIT", {});
+    add ("ARCHI GIOVANI",   { { "pulse", 1 }, { "saw", 1 }, { "pwm", .55f }, { "lforate", .35f }, { "hpf", .25f }, { "cutoff", .66f }, { "envamt", .1f },
+                              { "attack", .5f }, { "decay", .5f }, { "release", .55f }, { "chorus", 2 } });
+    add ("PAD COLLINE",     { { "pulse", 1 }, { "saw", 0 }, { "pwm", .7f }, { "lforate", .25f }, { "cutoff", .5f }, { "res", .2f }, { "envamt", .2f },
+                              { "attack", .62f }, { "decay", .7f }, { "sustain", .8f }, { "release", .7f }, { "chorus", 3 }, { "vcflfo", .08f } });
+    add ("BASSO SUB",       { { "saw", 0 }, { "pulse", 1 }, { "sub", .85f }, { "range", 0 }, { "cutoff", .3f }, { "res", .45f }, { "envamt", .45f },
+                              { "decay", .32f }, { "sustain", .25f }, { "release", .15f }, { "chorus", 0 }, { "kybd", .5f } });
+    add ("BASSO TONDO",     { { "saw", 1 }, { "sub", .6f }, { "range", 0 }, { "cutoff", .36f }, { "res", .1f }, { "envamt", .3f }, { "decay", .4f },
+                              { "sustain", .4f }, { "release", .12f }, { "chorus", 0 }, { "velvcf", .4f } });
+    add ("OTTONI 82",       { { "saw", 1 }, { "cutoff", .36f }, { "res", .22f }, { "envamt", .55f }, { "attack", .3f }, { "decay", .45f }, { "sustain", .62f },
+                              { "release", .3f }, { "chorus", 1 }, { "kybd", .4f }, { "velvcf", .3f } });
+    add ("PIANO ELETTRICO SINTETICO", { { "pulse", 1 }, { "saw", 0 }, { "pwm", .35f }, { "pwmmode", 2 }, { "cutoff", .45f }, { "envamt", .4f }, { "decay", .6f },
+                              { "sustain", 0 }, { "release", .45f }, { "chorus", 1 }, { "velvca", .5f }, { "kybd", .5f } });
+    add ("CAMPANA FREDDA",  { { "pulse", 1 }, { "saw", 0 }, { "pwm", .8f }, { "pwmmode", 1 }, { "hpf", .45f }, { "cutoff", .55f }, { "res", .55f },
+                              { "envamt", .35f }, { "decay", .62f }, { "sustain", 0 }, { "release", .62f }, { "chorus", 2 } });
+    add ("ORGANO DA BALERA", { { "pulse", 1 }, { "saw", 1 }, { "pwm", .2f }, { "pwmmode", 1 }, { "sub", .5f }, { "cutoff", .72f }, { "vcagate", 1 },
+                              { "chorus", 3 }, { "dcolfo", .12f }, { "lforate", .55f } });
+    add ("SOLISTA VIBRATO", { { "saw", 1 }, { "cutoff", .55f }, { "res", .35f }, { "envamt", .25f }, { "dcolfo", .18f }, { "lforate", .55f }, { "lfodelay", .55f },
+                              { "release", .3f }, { "chorus", 1 }, { "octave", 2 } });
+    add ("SWEEP LENTO",     { { "saw", 1 }, { "pulse", 1 }, { "pwm", .5f }, { "cutoff", .35f }, { "res", .6f }, { "vcflfo", .35f }, { "lforate", .12f },
+                              { "attack", .5f }, { "release", .6f }, { "chorus", 2 } });
+    add ("ARPEGGIO NOTTURNO", { { "arpon", 1 }, { "arpmode", 1 }, { "arprange", 1 }, { "arprate", .55f }, { "pulse", 1 }, { "saw", 0 }, { "pwm", .5f },
+                              { "cutoff", .42f }, { "res", .45f }, { "envamt", .4f }, { "decay", .35f }, { "sustain", .1f }, { "release", .3f }, { "chorus", 1 } });
+    add ("ARPEGGIO A TEMPO", { { "arpon", 1 }, { "arpsync", 1 }, { "arpdiv", 3 }, { "arprange", 2 }, { "saw", 1 }, { "cutoff", .38f }, { "res", .55f },
+                              { "envamt", .5f }, { "decay", .28f }, { "sustain", 0 }, { "release", .2f }, { "chorus", 2 } });
+    add ("RUMORE DEL MARE", { { "saw", 0 }, { "noise", .9f }, { "cutoff", .4f }, { "res", .5f }, { "vcflfo", .5f }, { "lforate", .1f }, { "attack", .7f },
+                              { "release", .75f }, { "chorus", 3 } });
+    add ("FISCHIO FILTRO",  { { "saw", 0 }, { "noise", .05f }, { "cutoff", .5f }, { "res", 1 }, { "kybd", 1 }, { "chorus", 1 }, { "release", .4f } });
+    add ("PULSE SOTTILE",   { { "saw", 0 }, { "pulse", 1 }, { "pwm", .9f }, { "pwmmode", 1 }, { "hpf", .35f }, { "cutoff", .7f }, { "chorus", 1 }, { "release", .35f } });
+    add ("CORO SINTETICO",  { { "pulse", 1 }, { "saw", 1 }, { "pwm", .65f }, { "lforate", .3f }, { "hpf", .3f }, { "cutoff", .48f }, { "res", .3f },
+                              { "attack", .55f }, { "release", .6f }, { "chorus", 3 }, { "voices", 1 } });
+    add ("PLUCK DI VETRO",  { { "pulse", 1 }, { "saw", 1 }, { "pwm", .3f }, { "cutoff", .3f }, { "res", .4f }, { "envamt", .65f }, { "decay", .35f },
+                              { "sustain", 0 }, { "release", .35f }, { "chorus", 2 }, { "kybd", .6f } });
+    add ("INVERSO",         { { "saw", 1 }, { "cutoff", .75f }, { "res", .45f }, { "envamt", .45f }, { "envinv", 1 }, { "attack", .4f }, { "decay", .55f },
+                              { "sustain", .3f }, { "release", .5f }, { "chorus", 1 } });
+    add ("SUPER LARGO 12",  { { "voices", 1 }, { "saw", 1 }, { "pulse", 1 }, { "pwm", .6f }, { "analog", .8f }, { "cutoff", .6f }, { "attack", .4f },
+                              { "release", .6f }, { "chorus", 3 } });
+    return v;
+}
+
+juce::File presetFolder()
+{
+    auto f = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("MBStudio91").getChildFile ("Giovane6");
+    f.createDirectory();
+    return f;
+}
+}
+
+using namespace giovane6;
+
+Giovane6Processor::Giovane6Processor()
+    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      params (*this, nullptr, "Giovane6", createLayout())
+{
+    for (auto* id : sliderIds) raw[id] = params.getRawParameterValue (id);
+    for (auto* id : boolIds) raw[id] = params.getRawParameterValue (id);
+    for (auto* id : choiceIds) raw[id] = params.getRawParameterValue (id);
+    presets = factoryPresets();
+}
+
+bool Giovane6Processor::isBusesLayoutSupported (const BusesLayout& l) const
+{
+    return l.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+}
+
+void Giovane6Processor::prepareToPlay (double sampleRate, int) { synth.prepare (sampleRate); }
+
+Params Giovane6Processor::readParams()
+{
+    Params s;
+    auto f = [this] (const char* id) { return p (id)->load(); };
+    auto b = [this] (const char* id) { return p (id)->load() > 0.5f; };
+    auto i = [this] (const char* id) { return juce::roundToInt (p (id)->load()); };
+    s.arpOn = b ("arpon"); s.hold = b ("hold"); s.arpSync = b ("arpsync"); s.arpMode = i ("arpmode"); s.arpRange = i ("arprange") + 1; s.arpDiv = i ("arpdiv"); s.arpRate = f ("arprate");
+    s.lfoRate = f ("lforate"); s.lfoDelay = f ("lfodelay"); s.lfoAuto = i ("lfomode") == 0;
+    s.dcoLfo = f ("dcolfo"); s.pwm = f ("pwm"); s.pwmMode = i ("pwmmode"); s.range = i ("range"); s.pulse = b ("pulse"); s.saw = b ("saw"); s.sub = f ("sub"); s.noise = f ("noise");
+    s.hpf = f ("hpf");
+    s.cutoff = f ("cutoff"); s.res = f ("res"); s.envAmt = f ("envamt"); s.vcfLfo = f ("vcflfo"); s.kybd = f ("kybd"); s.envInvert = b ("envinv");
+    s.vcaGate = b ("vcagate"); s.vcaLevel = f ("vcalevel");
+    s.attack = f ("attack"); s.decay = f ("decay"); s.sustain = f ("sustain"); s.release = f ("release");
+    s.chorus = i ("chorus"); s.chorusNoise = f ("chnoise");
+    s.bendDco = f ("benddco"); s.bendVcf = f ("bendvcf"); s.octave = i ("octave") - 1; s.volume = f ("volume");
+    s.velVcf = f ("velvcf"); s.velVca = f ("velvca"); s.analog = f ("analog"); s.modWheelDepth = f ("wheel");
+    s.voices = i ("voices") == 1 ? 12 : 6;
+    if (auto* ph = getPlayHead())
+        if (auto pos = ph->getPosition())
+            if (auto bpm = pos->getBpm()) s.bpm = *bpm;
+    return s;
+}
+
+void Giovane6Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    juce::ScopedNoDenormals nd;
+    const int n = buffer.getNumSamples();
+    keyboardState.processNextMidiBuffer (midi, 0, n, true);
+    synth.setParams (readParams());
+    if (panicRequested.exchange (false)) synth.panic();
+    if (lfoTriggerHeld.load()) synth.lfoTrigger();
+
+    auto* L = buffer.getWritePointer (0);
+    auto* R = buffer.getWritePointer (1);
+    int done = 0;
+    for (const auto meta : midi)
+    {
+        const int pos = juce::jlimit (0, n, meta.samplePosition);
+        if (pos > done) { synth.render (L + done, R + done, pos - done); done = pos; }
+        const auto m = meta.getMessage();
+        if (m.isNoteOn()) synth.noteOn (m.getNoteNumber(), m.getVelocity());
+        else if (m.isNoteOff()) synth.noteOff (m.getNoteNumber());
+        else if (m.isPitchWheel()) synth.pitchBend ((m.getPitchWheelValue() - 8192) / 8192.f);
+        else if (m.isSustainPedalOn()) synth.sustain (true);
+        else if (m.isSustainPedalOff()) synth.sustain (false);
+        else if (m.isController() && m.getControllerNumber() == 1) synth.modWheel (m.getControllerValue() / 127.f);
+        else if (m.isAllSoundOff() || m.isAllNotesOff()) synth.panic();
+    }
+    if (done < n) synth.render (L + done, R + done, n - done);
+    lfoShown = synth.lfoValue();
+    int mask = 0;
+    const auto on = synth.voiceOn();
+    for (int i = 0; i < Synth::maxVoices; ++i) if (on[(size_t) i]) mask |= 1 << i;
+    voiceMask = mask;
+}
+
+void Giovane6Processor::setCurrentProgram (int index)
+{
+    if (index < 0 || index >= (int) presets.size()) return;
+    current = index;
+    presets[(size_t) index].apply (params);
+    currentName = presets[(size_t) index].name;
+}
+
+const juce::String Giovane6Processor::getProgramName (int index)
+{
+    return index >= 0 && index < (int) presets.size() ? presets[(size_t) index].name : juce::String();
+}
+
+void Giovane6Processor::replaceAll (const juce::ValueTree& t)
+{
+    params.replaceState (t.createCopy());
+    // replaceState salta i parametri gia' uguali dopo l'arrotondamento: li riallinea uno per uno
+    for (auto* par : getParameters())
+        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (par))
+            if (auto* v = params.getRawParameterValue (rp->paramID))
+                rp->setValueNotifyingHost (rp->convertTo0to1 (v->load()));
+}
+
+bool Giovane6Processor::savePreset (const juce::File& f)
+{
+    auto xml = params.copyState().createXml();
+    if (xml == nullptr) return false;
+    currentName = f.getFileNameWithoutExtension().toUpperCase();
+    return xml->writeTo (f);
+}
+
+bool Giovane6Processor::loadPreset (const juce::File& f)
+{
+    auto xml = juce::XmlDocument::parse (f);
+    if (xml == nullptr || ! xml->hasTagName (params.state.getType())) return false;
+    replaceAll (juce::ValueTree::fromXml (*xml));
+    currentName = f.getFileNameWithoutExtension().toUpperCase();
+    return true;
+}
+
+void Giovane6Processor::getStateInformation (juce::MemoryBlock& dest)
+{
+    juce::XmlElement xml ("GIOVANE6");
+    xml.addChildElement (params.copyState().createXml().release());
+    xml.setAttribute ("program", current);
+    xml.setAttribute ("name", currentName);
+    copyXmlToBinary (xml, dest);
+}
+
+void Giovane6Processor::setStateInformation (const void* data, int size)
+{
+    auto xml = getXmlFromBinary (data, size);
+    if (xml == nullptr || ! xml->hasTagName ("GIOVANE6")) return;
+    current = juce::jlimit (0, (int) presets.size() - 1, xml->getIntAttribute ("program", 0));
+    currentName = xml->getStringAttribute ("name", "INIT");
+    if (auto* c = xml->getChildByName (params.state.getType())) replaceAll (juce::ValueTree::fromXml (*c));
+}
+
+juce::AudioProcessorEditor* Giovane6Processor::createEditor() { return new Giovane6Editor (*this); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Giovane6Processor(); }
