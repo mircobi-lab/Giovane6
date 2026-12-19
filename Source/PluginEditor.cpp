@@ -206,6 +206,16 @@ void Giovane6Editor::resized()
 void Giovane6Editor::paint (juce::Graphics& g)
 {
     ui::paintChassis (g, getLocalBounds());
+    // livrea: linea in alto che ricorda lo strumento originale (arancio, giallo e bianco dei tasti della Juno-6)
+    {
+        struct Part { juce::Colour c; float weight; };
+        const Part parts[] = { { juce::Colour (0xffe8702a), 1.f }, { juce::Colour (0xfff0c419), 1.f }, { juce::Colour (0xffece9df), 1.f } };
+        const float w = (float) getWidth(), h = 4.f;
+        float total = 0.f, x = 0.f;
+        for (const auto& pt : parts) total += pt.weight;
+        for (const auto& pt : parts) { const float pw = w * pt.weight / total; g.setColour (pt.c); g.fillRect (x, 0.f, pw + 1.f, h); x += pw; }
+        g.setColour (juce::Colours::black.withAlpha (.6f)); g.fillRect (0.f, h, w, 1.f);
+    }
     ui::paintBrand (g, header.toFloat().removeFromLeft (320).withSizeKeepingCentre (320, 36), "GIOVANE6");
     ui::paintPrinted (g, juce::Rectangle<float> ((float) presetBox.getX(), (float) presetBox.getBottom() + 1.f, (float) presetBox.getWidth(), 12.f), proc.currentName, 10.f);
 
