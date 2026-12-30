@@ -6,7 +6,7 @@ using namespace giovane6;
 
 namespace
 {
-constexpr int W = 1440, H = 676;
+constexpr int W = 1440, H = 784;
 constexpr int faderW = 54;
 }
 
@@ -109,6 +109,13 @@ Giovane6Editor::Giovane6Editor (Giovane6Processor& p)
     octaveChoice = &choice ("octave", "OTTAVA");
     voicesChoice = &choice ("voices", "VOCI");
 
+    // riga P8: il carattere a VCO e le aggiunte della 0.2 (i nomi dei parametri sono in PluginProcessor.cpp)
+    p8From = knobs.size();
+    knob ("detune", "DETUNE"); knob ("glide", "GLIDE"); knob ("lfovca", "LFO > VCA"); knob ("touchvcf", "TOUCH VCF");
+    knob ("pwmrate", "PWM RATE"); knob ("fxamount", "SPEED/INT"); knob ("fxwidth", "WIDTH");
+    p8Choices = { &choice ("model", "CARATTERE"), &choice ("vmode", "MODO VOCI"), &choice ("suboct", "SUB"), &choice ("lfowave", "ONDA LFO"), &choice ("fx", "EFFETTO BBD") };
+    p8Toggle = &toggle ("pwmfree", "PWM GEN").b;
+
     keyboard.setAvailableRange (24, 96);
     keyboard.setOctaveForMiddleC (4);
     keyboard.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, C::ledGreen.withAlpha (0.6f));
@@ -127,7 +134,10 @@ void Giovane6Editor::refreshPresets()
     presetBox.clear (juce::dontSendNotification);
     presetBox.addSectionHeading ("MBSTUDIO91");
     for (int i = 0; i < proc.getNumPrograms(); ++i)
+    {
+        if (proc.getProgramName (i) == "P8 BASE") presetBox.addSectionHeading ("BANCO P8");
         presetBox.addItem (juce::String (i + 1).paddedLeft ('0', 2) + "  " + proc.getProgramName (i), i + 1);
+    }
     presetBox.setSelectedId (proc.getCurrentProgram() + 1, juce::dontSendNotification);
 }
 
@@ -165,7 +175,7 @@ void Giovane6Editor::resized()
     controlsArea = r.removeFromTop (106);
     {
         auto a = controlsArea.withTrimmedTop (26);
-        for (int i = 0; i < knobs.size(); ++i) knobs[i]->setBounds (a.removeFromLeft (86).withTrimmedTop (14).reduced (8, 0));
+        for (int i = 0; i < p8From; ++i) knobs[i]->setBounds (a.removeFromLeft (86).withTrimmedTop (14).reduced (8, 0));
         a.removeFromLeft (16);
         auto col = a.removeFromLeft (110);
         octaveChoice->c.setBounds (col.withTrimmedTop (18).removeFromTop (26));
@@ -173,7 +183,18 @@ void Giovane6Editor::resized()
         col = a.removeFromLeft (80);
         voicesChoice->c.setBounds (col.withTrimmedTop (18).removeFromTop (26));
     }
-    r.removeFromTop (10);
+    r.removeFromTop (6);
+    p8Area = r.removeFromTop (102);
+    {
+        auto a = p8Area.withTrimmedTop (24);
+        auto combo = [&] (int i, int w) { p8Choices[(size_t) i]->c.setBounds (a.removeFromLeft (w).withTrimmedTop (18).removeFromTop (26)); a.removeFromLeft (12); };
+        auto kn = [&] (int i) { knobs[p8From + i]->setBounds (a.removeFromLeft (86).withTrimmedTop (14).reduced (8, 0)); };
+        combo (0, 104); combo (1, 104); kn (0); kn (1); a.removeFromLeft (12);
+        combo (2, 84); combo (3, 100); kn (2); kn (3); a.removeFromLeft (12);
+        p8Toggle->setBounds (a.removeFromLeft (92).withTrimmedTop (18).removeFromTop (26)); kn (4); a.removeFromLeft (12);
+        combo (4, 118); kn (5); kn (6);
+    }
+    r.removeFromTop (8);
 
     // larghezze delle sezioni: quanto serve ai cursori e ai tasti
     const int widths[] = { 210, 130, 230, 66, 280, 86, 226, 110 };
@@ -221,7 +242,7 @@ void Giovane6Editor::paint (juce::Graphics& g)
 
     // LED delle voci
     {
-        const int nv = juce::roundToInt (proc.params.getRawParameterValue ("voices")->load()) == 1 ? 12 : 6;
+        const int nv = juce::roundToInt (proc.params.getRawParameterValue ("voices")->load()) == 1 ? 12 : juce::roundToInt (proc.params.getRawParameterValue ("voices")->load()) == 2 ? 8 : 6;
         auto a = ledArea.toFloat().withSizeKeepingCentre ((float) ledArea.getWidth(), 34.f);
         ui::paintPrinted (g, a.removeFromTop (12.f), "VOCI", 10.f, juce::Justification::left);
         for (int i = 0; i < nv; ++i)
@@ -235,12 +256,19 @@ void Giovane6Editor::paint (juce::Graphics& g)
         ui::paintChip (g, juce::Rectangle<float> (f.getX(), f.getY() + 5.f, 12.f + (float) title.length() * 7.4f, 15.f), title);
     };
     chip (controlsArea, "ESECUZIONE");
+    chip (p8Area, "VCO P8 / 2044 / BBD");
     for (int i = 0; i < knobs.size(); ++i)
     {
         auto b = knobs[i]->getBounds().toFloat();
         ui::paintPrinted (g, b.withY (b.getY() - 15.f).withHeight (13.f).expanded (12.f, 0.f), knobLabels[i], 11.f);
     }
     for (auto* c : { octaveChoice, voicesChoice })
+    {
+        auto b = c->c.getBounds().toFloat();
+        ui::paintPrinted (g, b.withY (b.getY() - 16.f).withHeight (13.f), c->label, 11.f, juce::Justification::left);
+    }
+
+    for (auto* c : p8Choices)
     {
         auto b = c->c.getBounds().toFloat();
         ui::paintPrinted (g, b.withY (b.getY() - 16.f).withHeight (13.f), c->label, 11.f, juce::Justification::left);

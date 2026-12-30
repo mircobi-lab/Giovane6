@@ -49,6 +49,8 @@ private:
     juce::StringArray knobLabels;
     Choice* octaveChoice = nullptr; Choice* voicesChoice = nullptr;
 
+    std::vector<Choice*> p8Choices; juce::Component* p8Toggle = nullptr; int p8From = 0; juce::Rectangle<int> p8Area;
+
     juce::ComboBox presetBox;
     juce::TextButton prevButton { "<" }, nextButton { ">" }, loadButton { "CARICA" }, saveButton { "SALVA" }, panicButton { "PANIC" };
     juce::TextButton chorusI { "I" }, chorusII { "II" }, lfoTrig { "TRIGGER" };

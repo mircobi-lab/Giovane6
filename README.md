@@ -36,10 +36,31 @@ Da sinistra a destra, come sullo strumento di riferimento:
 - **ENV**: un ADSR per filtro, VCA e PWM.
 - **CHORUS**: I, II e I+II insieme, con il fruscio regolabile.
 
+## Carattere P8 (dalla 0.2)
+
+Il selettore **CARATTERE** sceglie tra DCO 82, il suono di partenza, e **VCO P8**, sul modello del Behringer POLYEIGHT e del Korg Polysix da cui deriva. Con DCO 82 i suoni e i progetti della 0.1 restano identici, campione per campione.
+
+| Parte | Come è fatta | Da dove viene |
+|---|---|---|
+| VCO | un oscillatore per voce con intonazione che si muove piano, rampa e impulso imprecisi quanto dice ANALOG | manuale POLYEIGHT (VCO discreti, Drift) |
+| SUB | una o due ottave sotto | manuale POLYEIGHT |
+| PWM GEN | generatore dedicato al PWM, fino a 20 Hz | note di servizio Polysix |
+| VCF | 4 celle che saturano ognuna per conto suo, calcolate a frequenza doppia; la risonanza toglie bassi e l'oscillazione parte da 8 | scheda SSI2144/SSM2044, manuale POLYEIGHT |
+| Taratura VCF | CUTOFF da 17 Hz a 21,5 kHz, EG fino a 10 ottave, tastiera fino al 150% | note di servizio Polysix (10-25 Hz, 19-24 kHz), manuale POLYEIGHT |
+| ENV | da 1 ms a 15 s | manuale POLYEIGHT |
+| LFO | da un ciclo ogni 30 s a 50 Hz, sei onde, ritardo fino a 10 s, anche sul volume (LFO > VCA) | manuale POLYEIGHT |
+| EFFETTO BBD | CHORUS, PHASE, ENSEMBLE con linee da 512 celle; i ritardi seguono i periodi di clock di taratura | note di servizio Polysix |
+| MODO VOCI | POLY, DOUBLE (due voci scordate per nota), UNISON con DETUNE; GLIDE fino a 5 s | manuale POLYEIGHT |
+| TOUCH VCF | aftertouch di canale e polifonico sul filtro | manuale POLYEIGHT |
+
+Il banco P8 (25 suoni, da P8 BASE a P8 TREMOLO CALDO) è originale: non copia i programmi di fabbrica di nessuno strumento.
+
+Limiti. Il carattere è stato tarato sui documenti, non su registrazioni: non c'è stato un confronto a orecchio con un POLYEIGHT vero. Le velocità dei generatori di chorus, phase ed ensemble non sono pubblicate, quindi sono una scelta. Il DOUBLE dello strumento sovrappone due programmi diversi; qui sovrappone due voci dello stesso suono. L'uscita dello strumento è mono: per averla così metti WIDTH a 0.
+
 Rispetto allo strumento di riferimento ci sono in più:
 
 - 20 suoni di fabbrica originali e i propri salvabili come file `.g6` (lo strumento del 1982 non aveva memorie);
-- 6 o 12 voci;
+- 6, 8 o 12 voci;
 - dinamica sul filtro e sul volume;
 - ANALOG, che dà a ogni voce una piccola differenza di intonazione e filtro;
 - arpeggio a tempo con la DAW;
@@ -52,6 +73,14 @@ Dati controllati l'1 dicembre 2026:
 
 - scheda tecnica ufficiale Roland del JUNO-6, con l'elenco dei controlli di ogni sezione ([support.roland.com](https://support.roland.com/hc/en-us/articles/201927199-Juno-6-Technical-Specifications));
 - voce Wikipedia sul Juno-6, per l'anno (1982), le velocità del chorus (0,4 e 0,6 Hz) e l'assenza di memorie ([en.wikipedia.org](https://en.wikipedia.org/wiki/Roland_Juno-6)).
+
+Per il carattere P8, dati controllati il 30 dicembre 2026:
+
+- manuale utente del POLYEIGHT, revisione 3 del 25 agosto 2026, dalla [pagina del prodotto](https://www.behringer.com/en/products/0722-ABA);
+- note di servizio del Korg Polysix, valori di taratura ([archive.org](https://archive.org/stream/synthmanual-korg-polysix-service-notes/korgpolysixservicenotes_djvu.txt), testo da OCR);
+- scheda tecnica SSI2144, stesso circuito dell'SSM2044 ([soundsemiconductor.com](https://www.soundsemiconductor.com/downloads/ssi2144datasheet.pdf)).
+
+Behringer e POLYEIGHT, Korg e Polysix sono marchi dei rispettivi proprietari. Giovane6 non è collegato a loro.
 
 Roland e JUNO sono marchi di Roland Corporation. Giovane6 non è collegato a Roland.
 

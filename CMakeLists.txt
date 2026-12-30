@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 # MBStudio91 Giovane6 - polifonico analogico a sei voci, motore scritto da zero.
-project(Giovane6 VERSION 0.1.0 LANGUAGES C CXX)
+project(Giovane6 VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -92,4 +92,10 @@ if(G6_SNAPSHOT)
     target_compile_definitions(Giovane6Snapshot PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
         JucePlugin_Name="Giovane6" JucePlugin_IsSynth=1 JucePlugin_WantsMidiInput=1 JucePlugin_ProducesMidiOutput=0 JucePlugin_IsMidiEffect=0)
     target_link_libraries(Giovane6Snapshot PRIVATE giovane6_engine juce::juce_audio_utils)
+    juce_add_console_app(Giovane6Bank PRODUCT_NAME "Giovane6 Bank")
+    mbstudio_ui_add(Giovane6Bank)
+    target_sources(Giovane6Bank PRIVATE tools/bank.cpp ${G6_SOURCES})
+    target_compile_definitions(Giovane6Bank PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+        JucePlugin_Name="Giovane6" JucePlugin_IsSynth=1 JucePlugin_WantsMidiInput=1 JucePlugin_ProducesMidiOutput=0 JucePlugin_IsMidiEffect=0)
+    target_link_libraries(Giovane6Bank PRIVATE giovane6_engine juce::juce_audio_utils)
 endif()

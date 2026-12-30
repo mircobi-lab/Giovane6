@@ -34,7 +34,7 @@ jobs:
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
           cd "build/Giovane6_artefacts/Release"
-          bash "$GITHUB_WORKSPACE/.github/firma-mac.sh" "Giovane6" "fun.mbstudio91.giovane6" "0.1.${{ github.run_number }}" "VST3/Giovane6.vst3" "AU/Giovane6.component" "Standalone/Giovane6.app"
+          bash "$GITHUB_WORKSPACE/.github/firma-mac.sh" "Giovane6" "fun.mbstudio91.giovane6" "0.2.${{ github.run_number }}" "VST3/Giovane6.vst3" "AU/Giovane6.component" "Standalone/Giovane6.app"
       - name: Firma ad hoc e comprimi
         run: |
           cd "build/Giovane6_artefacts/Release"
@@ -123,10 +123,10 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.${{ github.run_number }}
+          tag_name: v0.2.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           make_latest: true
-          name: MBStudio91 Giovane6 0.1.${{ github.run_number }}
+          name: MBStudio91 Giovane6 0.2.${{ github.run_number }}
           body: |
             Compilato automaticamente da GitHub dal commit ${{ github.sha }}.
 

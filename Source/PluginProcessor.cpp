@@ -7,9 +7,10 @@ namespace
 {
 using APVTS = juce::AudioProcessorValueTreeState;
 const char* sliderIds[] = { "arprate", "lforate", "lfodelay", "dcolfo", "pwm", "sub", "noise", "hpf", "cutoff", "res", "envamt", "vcflfo", "kybd",
-                            "vcalevel", "attack", "decay", "sustain", "release", "chnoise", "benddco", "bendvcf", "volume", "velvcf", "velvca", "analog", "wheel" };
-const char* boolIds[] = { "arpon", "hold", "arpsync", "pulse", "saw", "envinv", "vcagate" };
-const char* choiceIds[] = { "arpmode", "arprange", "arpdiv", "lfomode", "pwmmode", "range", "chorus", "octave", "voices" };
+                            "vcalevel", "attack", "decay", "sustain", "release", "chnoise", "benddco", "bendvcf", "volume", "velvcf", "velvca", "analog", "wheel",
+                            "detune", "glide", "lfovca", "pwmrate", "fxamount", "fxwidth", "touchvcf" };
+const char* boolIds[] = { "arpon", "hold", "arpsync", "pulse", "saw", "envinv", "vcagate", "pwmfree" };
+const char* choiceIds[] = { "arpmode", "arprange", "arpdiv", "lfomode", "pwmmode", "range", "chorus", "octave", "voices", "model", "vmode", "suboct", "lfowave", "fx" };
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
@@ -47,7 +48,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     F ("volume", "Volume", d.volume);
     F ("velvcf", "Velocity VCF", d.velVcf); F ("velvca", "Velocity VCA", d.velVca);
     F ("analog", "Analog", d.analog); F ("wheel", "Mod wheel", d.modWheelDepth);
-    C ("voices", "Voices", { "6", "12" }, 0);
+    C ("voices", "Voices", { "6", "12", "8" }, 0);
+    // dalla 0.2: carattere P8, in coda per non spostare i parametri dei progetti gia' salvati
+    C ("model", "Character", { "DCO 82", "VCO P8" }, 0);
+    C ("vmode", "Voice mode", { "POLY", "DOUBLE", "UNISON" }, 0);
+    C ("suboct", "Sub octave", { "-1 OTT", "-2 OTT" }, 0);
+    C ("lfowave", "LFO wave", { "TRI", "SAW", "RAMPA", "QUADRA", "SENO", "S&H" }, 0);
+    C ("fx", "BBD effect", { "OFF", "CHORUS", "PHASE", "ENSEMBLE" }, 0);
+    B ("pwmfree", "PWM generator", false);
+    F ("pwmrate", "PWM generator rate", d.pwmRate); F ("detune", "Detune", d.detune); F ("glide", "Glide", d.glide);
+    F ("lfovca", "LFO to VCA", d.lfoVca); F ("fxamount", "BBD speed intensity", d.fxAmount); F ("fxwidth", "BBD width", d.fxWidth);
+    F ("touchvcf", "Aftertouch VCF", d.touchVcf);
     return l;
 }
 
@@ -109,6 +120,45 @@ std::vector<Preset> factoryPresets()
                               { "sustain", .3f }, { "release", .5f }, { "chorus", 1 } });
     add ("SUPER LARGO 12",  { { "voices", 1 }, { "saw", 1 }, { "pulse", 1 }, { "pwm", .6f }, { "analog", .8f }, { "cutoff", .6f }, { "attack", .4f },
                               { "release", .6f }, { "chorus", 3 } });
+    // ---- banco P8: suoni nuovi per il carattere VCO P8, nello stile dei polifonici a 8 voci con ensemble BBD.
+    // Attacco, decadimento e rilascio: 0..1 = da 1 ms a 15 s. CUTOFF: 0..1 = da 17 Hz a 21,5 kHz.
+    auto p8 = [&] (const char* name, std::initializer_list<std::pair<const char*, float>> list)
+    {
+        std::vector<std::pair<const char*, float>> copy { { "model", 1 }, { "voices", 2 }, { "chorus", 0 }, { "analog", .45f }, { "attack", .1f }, { "decay", .65f }, { "release", .5f } };
+        copy.insert (copy.end(), list);
+        v.push_back ({ name, [copy] (APVTS& s) { clear (s); for (auto& [id, val] : copy) set (s, id, val); } });
+    };
+    p8 ("P8 BASE", { { "volume", .69f } });
+    // archi e tappeti
+    p8 ("P8 ARCHI ENSEMBLE",    { { "fx", 3 }, { "fxamount", .8f }, { "cutoff", .72f }, { "attack", .56f }, { "release", .68f }, { "sustain", .9f }, { "kybd", .3f }, { "volume", 0.72f } });
+    p8 ("P8 ARCHI PWM",         { { "saw", 0 }, { "pulse", 1 }, { "pwm", .7f }, { "pwmfree", 1 }, { "pwmrate", .42f }, { "fx", 3 }, { "fxamount", .55f }, { "cutoff", .68f }, { "attack", .6f }, { "release", .7f }, { "kybd", .3f }, { "volume", 0.64f } });
+    p8 ("P8 TAPPETO CALDO",     { { "sub", .45f }, { "fx", 3 }, { "fxamount", .65f }, { "cutoff", .47f }, { "res", .15f }, { "envamt", .14f }, { "attack", .66f }, { "decay", .8f }, { "sustain", .7f }, { "release", .76f }, { "kybd", .35f }, { "touchvcf", .3f }, { "volume", 0.80f } });
+    p8 ("P8 PAD LANGHE",        { { "saw", 0 }, { "pulse", 1 }, { "pwm", .6f }, { "pwmfree", 1 }, { "pwmrate", .3f }, { "sub", .3f }, { "fx", 1 }, { "fxamount", .2f }, { "cutoff", .52f }, { "res", .3f }, { "envamt", .12f }, { "attack", .7f }, { "decay", .85f }, { "sustain", .6f }, { "release", .8f }, { "kybd", .4f }, { "volume", 0.82f } });
+    p8 ("P8 PAD FASE LENTA",    { { "saw", 1 }, { "fx", 2 }, { "fxamount", .12f }, { "cutoff", .66f }, { "attack", .64f }, { "release", .74f }, { "sustain", .85f }, { "kybd", .3f }, { "volume", 0.75f } });
+    p8 ("P8 CORO DI VALLE",     { { "saw", 0 }, { "pulse", 1 }, { "pwm", .35f }, { "pwmfree", 1 }, { "pwmrate", .5f }, { "noise", .06f }, { "fx", 3 }, { "fxamount", .9f }, { "cutoff", .5f }, { "res", .55f }, { "kybd", .5f }, { "attack", .6f }, { "release", .68f }, { "dcolfo", .1f }, { "lforate", .68f }, { "lfodelay", .4f }, { "volume", 0.79f } });
+    p8 ("P8 NEBBIA IN PIANURA", { { "sub", .5f }, { "suboct", 1 }, { "noise", .12f }, { "fx", 3 }, { "fxamount", 1 }, { "cutoff", .38f }, { "res", .35f }, { "vcflfo", .18f }, { "lforate", .2f }, { "attack", .8f }, { "release", .86f }, { "kybd", .3f }, { "volume", 0.87f } });
+    // ottoni
+    p8 ("P8 OTTONI 81",         { { "cutoff", .37f }, { "res", .18f }, { "envamt", .3f }, { "attack", .42f }, { "decay", .72f }, { "sustain", .55f }, { "release", .48f }, { "kybd", .4f }, { "velvcf", .35f }, { "fx", 1 }, { "fxamount", .3f }, { "volume", 0.93f } });
+    p8 ("P8 OTTONI DOUBLE",     { { "vmode", 1 }, { "voices", 1 }, { "detune", .3f }, { "cutoff", .39f }, { "res", .12f }, { "envamt", .32f }, { "attack", .44f }, { "decay", .7f }, { "sustain", .6f }, { "release", .5f }, { "kybd", .4f }, { "velvcf", .35f }, { "fx", 3 }, { "fxamount", .3f }, { "volume", 0.83f } });
+    p8 ("P8 CORNI LONTANI",     { { "sub", .25f }, { "cutoff", .33f }, { "envamt", .2f }, { "attack", .52f }, { "decay", .75f }, { "sustain", .65f }, { "release", .6f }, { "kybd", .5f }, { "touchvcf", .4f }, { "fx", 1 }, { "fxamount", .15f }, { "volume", 0.94f } });
+    // bassi
+    p8 ("P8 BASSO UNISON",      { { "vmode", 2 }, { "detune", .35f }, { "range", 0 }, { "cutoff", .38f }, { "res", .3f }, { "envamt", .32f }, { "attack", 0 }, { "decay", .56f }, { "sustain", .35f }, { "release", .4f }, { "kybd", .4f }, { "velvcf", .3f }, { "volume", 0.98f } });
+    p8 ("P8 BASSO SUB -2",      { { "saw", 0 }, { "pulse", 1 }, { "sub", .8f }, { "suboct", 1 }, { "cutoff", .4f }, { "res", .2f }, { "envamt", .22f }, { "attack", 0 }, { "decay", .55f }, { "sustain", .4f }, { "release", .38f }, { "kybd", .5f }, { "volume", 1.00f } });
+    p8 ("P8 BASSO GOMMA",       { { "range", 0 }, { "sub", .4f }, { "cutoff", .34f }, { "res", .5f }, { "envamt", .4f }, { "attack", 0 }, { "decay", .56f }, { "sustain", .2f }, { "release", .4f }, { "kybd", .45f }, { "velvcf", .35f }, { "volume", 1.00f } });
+    // solisti
+    p8 ("P8 SOLISTA UNISON",    { { "vmode", 2 }, { "detune", .5f }, { "glide", .16f }, { "cutoff", .58f }, { "res", .25f }, { "envamt", .14f }, { "attack", .05f }, { "sustain", .75f }, { "release", .5f }, { "kybd", .5f }, { "fx", 1 }, { "fxamount", .25f }, { "touchvcf", .3f }, { "volume", 0.93f } });
+    p8 ("P8 SOLISTA FISCHIO",   { { "saw", 0 }, { "noise", .04f }, { "cutoff", .56f }, { "res", .92f }, { "kybd", .667f }, { "glide", .14f }, { "vmode", 2 }, { "detune", 0 }, { "dcolfo", 0 }, { "vcflfo", .03f }, { "lforate", .69f }, { "lfodelay", .3f }, { "analog", .05f }, { "attack", .3f }, { "release", .5f }, { "fx", 3 }, { "fxamount", .4f }, { "volume", 0.88f } });
+    p8 ("P8 DOUBLE FASE",   { { "vmode", 1 }, { "detune", .75f }, { "saw", 1 }, { "pulse", 1 }, { "pwm", .5f }, { "pwmmode", 2 }, { "cutoff", .56f }, { "res", .45f }, { "envamt", .3f }, { "decay", .68f }, { "sustain", .55f }, { "kybd", .5f }, { "fx", 2 }, { "fxamount", .3f }, { "volume", 1.00f } });
+    // tasti e pizzicati
+    p8 ("P8 PIANO DI LATTA",    { { "saw", 0 }, { "pulse", 1 }, { "pwm", .55f }, { "pwmmode", 1 }, { "cutoff", .46f }, { "envamt", .22f }, { "attack", 0 }, { "decay", .74f }, { "sustain", 0 }, { "release", .56f }, { "kybd", .5f }, { "velvca", .5f }, { "velvcf", .3f }, { "fx", 1 }, { "fxamount", .35f }, { "volume", 0.74f } });
+    p8 ("P8 CLAVI NASALE",      { { "saw", 0 }, { "pulse", 1 }, { "pwm", .85f }, { "pwmmode", 1 }, { "cutoff", .58f }, { "res", .4f }, { "envamt", .22f }, { "attack", 0 }, { "decay", .66f }, { "sustain", .05f }, { "release", .4f }, { "kybd", .55f }, { "velvca", .4f }, { "fx", 2 }, { "fxamount", .4f }, { "volume", 1.00f } });
+    p8 ("P8 PLUCK ENSEMBLE",    { { "cutoff", .44f }, { "res", .3f }, { "envamt", .36f }, { "attack", 0 }, { "decay", .64f }, { "sustain", 0 }, { "release", .56f }, { "kybd", .5f }, { "velvcf", .3f }, { "fx", 3 }, { "fxamount", .6f }, { "volume", 1.00f } });
+    p8 ("P8 ORGANO A NASTRO",   { { "saw", 0 }, { "pulse", 1 }, { "sub", .55f }, { "cutoff", .56f }, { "vcagate", 1 }, { "kybd", .5f }, { "fx", 2 }, { "fxamount", .72f }, { "volume", 0.60f } });
+    p8 ("P8 CAMPANA VETRO",     { { "saw", 0 }, { "pulse", 1 }, { "pwm", .75f }, { "pwmmode", 1 }, { "range", 2 }, { "cutoff", .48f }, { "res", .74f }, { "envamt", .2f }, { "attack", 0 }, { "decay", .78f }, { "sustain", 0 }, { "release", .76f }, { "kybd", .667f }, { "velvca", .4f }, { "fx", 1 }, { "fxamount", .2f }, { "volume", 1.00f } });
+    // ritmo e movimento
+    p8 ("P8 ARPEGGIO PARK",     { { "arpon", 1 }, { "arpsync", 1 }, { "arpdiv", 3 }, { "arprange", 1 }, { "arpmode", 0 }, { "saw", 0 }, { "pulse", 1 }, { "pwm", .3f }, { "pwmfree", 1 }, { "pwmrate", .4f }, { "cutoff", .48f }, { "res", .42f }, { "envamt", .3f }, { "attack", 0 }, { "decay", .58f }, { "sustain", .2f }, { "release", .48f }, { "kybd", .4f }, { "fx", 3 }, { "fxamount", .45f }, { "volume", 1.00f } });
+    p8 ("P8 S&H ROBOT",         { { "lfowave", 5 }, { "lforate", .74f }, { "vcflfo", .55f }, { "cutoff", .46f }, { "res", .6f }, { "kybd", .4f }, { "fx", 1 }, { "fxamount", .3f }, { "release", .55f }, { "volume", 0.96f } });
+    p8 ("P8 TREMOLO CALDO",     { { "lfovca", .7f }, { "lfowave", 4 }, { "lforate", .7f }, { "saw", 0 }, { "pulse", 1 }, { "sub", .3f }, { "cutoff", .5f }, { "envamt", .08f }, { "sustain", .7f }, { "release", .55f }, { "kybd", .4f }, { "fx", 1 }, { "fxamount", .15f }, { "volume", 0.77f } });
     return v;
 }
 
@@ -155,7 +205,10 @@ Params Giovane6Processor::readParams()
     s.chorus = i ("chorus"); s.chorusNoise = f ("chnoise");
     s.bendDco = f ("benddco"); s.bendVcf = f ("bendvcf"); s.octave = i ("octave") - 1; s.volume = f ("volume");
     s.velVcf = f ("velvcf"); s.velVca = f ("velvca"); s.analog = f ("analog"); s.modWheelDepth = f ("wheel");
-    s.voices = i ("voices") == 1 ? 12 : 6;
+    { const int nv = i ("voices"); s.voices = nv == 1 ? 12 : nv == 2 ? 8 : 6; }
+    s.model = i ("model"); s.voiceMode = i ("vmode"); s.subOct = i ("suboct"); s.lfoWave = i ("lfowave"); s.fx = i ("fx");
+    s.pwmFree = b ("pwmfree"); s.pwmRate = f ("pwmrate"); s.detune = f ("detune"); s.glide = f ("glide"); s.lfoVca = f ("lfovca");
+    s.fxAmount = f ("fxamount"); s.fxWidth = f ("fxwidth"); s.touchVcf = f ("touchvcf");
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
             if (auto bpm = pos->getBpm()) s.bpm = *bpm;
@@ -185,6 +238,8 @@ void Giovane6Processor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         else if (m.isSustainPedalOn()) synth.sustain (true);
         else if (m.isSustainPedalOff()) synth.sustain (false);
         else if (m.isController() && m.getControllerNumber() == 1) synth.modWheel (m.getControllerValue() / 127.f);
+        else if (m.isChannelPressure()) synth.pressure (m.getChannelPressureValue() / 127.f);
+        else if (m.isAftertouch()) synth.polyPressure (m.getNoteNumber(), m.getAfterTouchValue() / 127.f);
         else if (m.isAllSoundOff() || m.isAllNotesOff()) synth.panic();
     }
     if (done < n) synth.render (L + done, R + done, n - done);
